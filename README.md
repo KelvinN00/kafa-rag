@@ -88,6 +88,22 @@ From Python / OpenClaw hook:
 
 
 
+Hybrid search and evaluation
+Retrieval combines vector similarity with BM25 keyword ranking (hybrid.py), merged with
+reciprocal rank fusion, so exact names like KolScan or WHALE_SOL_ALERT rank well even when
+embeddings blur them. Set KAFA_HYBRID=0 to fall back to vector-only.
+
+Measure it with the evaluation script. It scores hit rate and MRR on eval_questions.json,
+using the public-safe sample notes in eval/sample_docs/ (copy them into docs/ and run
+ingest.py first):
+
+ python3 eval_retrieval.py -k 4 --out reports/vector.json
+ python3 eval_retrieval.py -k 4 --mode hybrid --out reports/hybrid.json
+ python3 eval_retrieval.py --compare reports/vector.json reports/hybrid.json
+
+
+
+
 Connecting to OpenClaw / Discord
 In your OpenClaw config, add a command trigger (e.g. !ask or @kafa ) that calls:
  from kafa_rag.query import ask, format_discord
