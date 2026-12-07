@@ -11,7 +11,7 @@ What it does
 
  You ask Kafa a question on Discord
       → query.py embeds your question
-      → searches ChromaDB for relevant chunks from your docs
+      → searches ChromaDB (vector + keyword) for relevant chunks from your docs
       → builds a context block from top matches
       → calls Claude API with: system prompt + context + your question
       → returns a grounded answer with source citations
@@ -66,14 +66,13 @@ Standalone test (terminal):
 
  python3 query.py "what does my resume say about my experience?"
  python3 query.py "summarize my raspberry pi setup notes"
- python3 query.py --verbose "what is OpenClaw?"
  python3 query.py --json "what job roles am I targeting?"
 
 
 From Python / OpenClaw hook:
 
 
- from query import ask, format_discord
+ from query import ask
 
 
  result = ask("what are my notes on RAG pipelines?")
@@ -81,9 +80,6 @@ From Python / OpenClaw hook:
  print(result["sources"])      # which docs it pulled from
  print(result["grounded"])     # False = answered from general knowledge
 
-
- # Ready-to-send Discord string:
- msg = format_discord(result)
 
 
 
@@ -104,14 +100,30 @@ ingest.py first):
 
 
 
+Discord bot
+discord_bot.py is a standalone bot that answers questions with query.py. Note: it has not
+been tested live against Discord yet. In the Discord developer portal, enable "Message Content Intent" for your bot, then:
+
+ pip install discord.py
+ export DISCORD_TOKEN=your-bot-token      # never commit the token
+ export ANTHROPIC_API_KEY=your-key
+ python3 discord_bot.py
+
+Ask in any channel the bot can read:  !ask what does the whale alert look like?
+or mention the bot at the start of a message. Replies include source file names and are
+split to fit Discord's 2000-character limit.
+
+
+
+
 Connecting to OpenClaw / Discord
 In your OpenClaw config, add a command trigger (e.g. !ask or @kafa ) that calls:
- from kafa_rag.query import ask, format_discord
+ from query import ask
 
 
  def handle_message(content: str) -> str:
        result = ask(content)
-       return format_discord(result)
+       return result["answer"]
 
 
 The exact hook depends on your OpenClaw plugin/tool setup — see OpenClaw docs for the
@@ -124,7 +136,12 @@ File structure
 
  kafa-rag/
  ├── ingest.py         # Load, chunk, embed, store docs
- ├── query.py          # Retrieve + generate answers
+ ├── query.py          # Hybrid retrieval + generate answers
+ ├── discord_bot.py    # Standalone Discord bot (!ask or @mention)
+ ├── hybrid.py         # BM25 keyword index and rank fusion
+ ├── eval_retrieval.py # Retrieval evaluation (hit rate, MRR)
+ ├── eval_questions.json
+ ├── eval/sample_docs/ # Public-safe notes the eval questions run against
  ├── setup.sh          # One-time dependency install
  ├── docs/             # Your knowledge base (git-ignored)
  └── chroma_db/        # Vector store (git-ignored, auto-created)

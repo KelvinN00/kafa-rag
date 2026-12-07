@@ -28,6 +28,7 @@ pip3 install --break-system-packages \
     chromadb \
     sentence-transformers \
     anthropic \
+    discord.py \
     langchain-community \
     langchain-text-splitters \
     pypdf \
