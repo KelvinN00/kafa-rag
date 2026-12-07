@@ -10,6 +10,8 @@ CHROMA_DIR = BASE_DIR / "chroma_db"
 COLLECTION = "kafa_knowledge"
 EMBED_MODEL = "all-MiniLM-L6-v2"
 TOP_K = 5
+POOL = 20            # candidates fetched from each ranker before merging
+HYBRID = os.environ.get("KAFA_HYBRID", "1") != "0"   # set KAFA_HYBRID=0 for vector-only
 MAX_CONTEXT = 3000
 CLAUDE_MODEL = "claude-sonnet-4-6"
 MAX_TOKENS = 1024
@@ -37,15 +39,41 @@ def embed(text):
     model = st.SentenceTransformer(EMBED_MODEL)
     return model.encode([text], show_progress_bar=False).tolist()
 
+_keyword_index = None
+
+def get_keyword_index(collection):
+    global _keyword_index
+    if _keyword_index is None:
+        from hybrid import KeywordIndex
+        _keyword_index = KeywordIndex(collection)
+    return _keyword_index
+
 def retrieve(question, collection):
     vector = embed(question)
-    results = collection.query(query_embeddings=vector, n_results=TOP_K, include=["documents", "metadatas", "distances"])
+    n = min(POOL, collection.count())
+    results = collection.query(query_embeddings=vector, n_results=n, include=["documents", "metadatas", "distances"])
+    ids = results["ids"][0]
+    found = {}
+    for ident, doc, meta, dist in zip(ids, results["documents"][0], results["metadatas"][0], results["distances"][0]):
+        found[ident] = (doc, meta, round(1 - dist, 3))
+    if not HYBRID:
+        ranked = ids[:TOP_K]
+    else:
+        from hybrid import rrf
+        index = get_keyword_index(collection)
+        keyword_ids = index.top(question, n)
+        ranked = rrf([ids, keyword_ids], 60)[:TOP_K]
+        for ident in keyword_ids:
+            if ident not in found:
+                doc, meta = index.get(ident)
+                found[ident] = (doc, meta, None)
     chunks = []
-    for doc, meta, dist in zip(results["documents"][0], results["metadatas"][0], results["distances"][0]):
-        sim = round(1 - dist, 3)
-        if sim >= 0.25:
-            chunks.append({"text": doc, "source": meta.get("source", "unknown"), "similarity": sim})
-    log.info("Retrieved %d chunks", len(chunks))
+    for ident in ranked:
+        doc, meta, sim = found[ident]
+        # keep a chunk if it is close enough in meaning, or matched the question's exact words
+        if sim is None or sim >= 0.25 or (HYBRID and ident in keyword_ids):
+            chunks.append({"text": doc, "source": meta.get("source", "unknown"), "similarity": sim if sim is not None else "keyword match"})
+    log.info("Retrieved %d chunks (%s)", len(chunks), "hybrid" if HYBRID else "vector")
     return chunks
 
 def build_context(chunks):
