@@ -1,0 +1,114 @@
+[
+  {
+    "question": "What does the whale alert in the KolScan bot do?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "purple embed"
+    ]
+  },
+  {
+    "question": "How do I set the whale alert threshold in the KolScan trade alert bot?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "WHALE_SOL_ALERT"
+    ]
+  },
+  {
+    "question": "What is the default SOL amount that counts as a whale trade?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "default is 5 SOL"
+    ]
+  },
+  {
+    "question": "What database does the KolScan bot use for realtime trades?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "subscribes to the trades table"
+    ]
+  },
+  {
+    "question": "Which Node version does the KolScan bot need?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "Node 22 or newer"
+    ]
+  },
+  {
+    "question": "What is Kafa?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "personal Discord agent"
+    ]
+  },
+  {
+    "question": "Which embedding model does the RAG pipeline use?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "all-MiniLM-L6-v2"
+    ]
+  },
+  {
+    "question": "Which vector database stores the document chunks?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "stored in ChromaDB"
+    ]
+  },
+  {
+    "question": "Which computer does the agent stack run on?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "Raspberry Pi 5 with 16 GB"
+    ]
+  },
+  {
+    "question": "What is the Pi's Discord agent called and what gateway does it run through?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "OpenClaw gateway"
+    ]
+  },
+  {
+    "question": "What blocks ads and trackers on the home network?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "blocks ads and trackers"
+    ]
+  },
+  {
+    "question": "When do the Pi-hole blocklists update?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "every Sunday at 3 am"
+    ]
+  },
+  {
+    "question": "Which blocklists does Pi-hole use?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "StevenBlack and oisd.nl"
+    ]
+  },
+  {
+    "question": "What does the keymaster proxy do and what port does it use?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "rotates API keys"
+    ]
+  },
+  {
+    "question": "Is there a Telegram bot in the Pi setup?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "second chat interface"
+    ]
+  },
+  {
+    "question": "What is the career-ops dashboard and which port does it run on?",
+    "expected_sources": [],
+    "expected_phrases": [
+      "port 3002"
+    ]
+  }
+]
