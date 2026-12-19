@@ -34,6 +34,7 @@ def looks_secret(text):
 TOOL_SPECS = [
     {
         "name": "search_notes",
+        "strict": True,
         "description": "Search Raf's notes and project docs. Returns the best matching chunks with their source file names.",
         "input_schema": {
             "type": "object",
@@ -42,10 +43,12 @@ TOOL_SPECS = [
                 "k": {"type": "integer", "description": "How many chunks to return (default 4)"},
             },
             "required": ["query"],
+            "additionalProperties": False,
         },
     },
     {
         "name": "send_discord",
+        "strict": True,
         "description": "Post a message to a Discord channel. Only use this when the user explicitly asks you to send or post something to a named channel.",
         "input_schema": {
             "type": "object",
@@ -54,15 +57,18 @@ TOOL_SPECS = [
                 "message": {"type": "string", "description": "The message text, at most 2000 characters"},
             },
             "required": ["channel", "message"],
+            "additionalProperties": False,
         },
     },
     {
         "name": "say_dont_know",
+        "strict": True,
         "description": "Use when the notes do not answer the question, or the request is not allowed. Give a short reason.",
         "input_schema": {
             "type": "object",
             "properties": {"reason": {"type": "string"}},
             "required": ["reason"],
+            "additionalProperties": False,
         },
     },
 ]

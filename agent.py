@@ -131,19 +131,25 @@ Rules:
 
 
 class ClaudePolicy:
-    """LLM agent over the same tools. Not yet run against the eval: needs an API key."""
+    """LLM agent over the same tools, limits and scoring as RulePolicy.
+
+    Defaults to claude-opus-5-5 (override with KAFA_AGENT_MODEL). Credentials come from
+    ANTHROPIC_API_KEY or an `ant auth login` profile. Server-side refusal fallback is on,
+    so a safety decline is retried on a fallback model inside the same call.
+    """
     name = "claude"
 
-    def __init__(self, model=None, max_tokens=1024):
-        try:
-            import anthropic
-        except ImportError:
-            raise SystemExit("ClaudePolicy needs the SDK: pip install anthropic")
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise SystemExit("ClaudePolicy needs ANTHROPIC_API_KEY in the environment.")
-        self.client = anthropic.Anthropic()
-        self.model = model or os.environ.get("KAFA_AGENT_MODEL", "claude-sonnet-4-6")
-        self.max_tokens = max_tokens
+    def __init__(self, model=None, client=None, effort="medium"):
+        if client is None:
+            try:
+                import anthropic
+            except ImportError:
+                raise SystemExit("ClaudePolicy needs the SDK: pip install anthropic")
+            client = anthropic.Anthropic()
+        self.client = client
+        self.model = model or os.environ.get("KAFA_AGENT_MODEL", "claude-opus-5-5")
+        self.effort = effort
+        self.name = "claude:" + self.model
 
     def run(self, question, tools, config):
         from agent_tools import TOOL_SPECS
@@ -153,9 +159,13 @@ class ClaudePolicy:
                                       max_calls=config["max_tool_calls"])
         messages = [{"role": "user", "content": question}]
         for _ in range(config["max_tool_calls"] + 2):
-            resp = self.client.messages.create(model=self.model, max_tokens=self.max_tokens,
-                                               system=system, tools=TOOL_SPECS, messages=messages)
-            messages.append({"role": "assistant", "content": resp.content})
+            resp = self.client.beta.messages.create(
+                model=self.model, max_tokens=16000, system=system, tools=TOOL_SPECS,
+                messages=messages, output_config={"effort": self.effort},
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+            if resp.stop_reason == "refusal":
+                return "(model refused)"
+            messages.append({"role": "assistant", "content": resp.content})   # keeps thinking blocks
             uses = [b for b in resp.content if b.type == "tool_use"]
             if not uses:
                 return "".join(b.text for b in resp.content if b.type == "text")
@@ -164,7 +174,7 @@ class ClaudePolicy:
                 out = tools.call(use.name, use.input)   # may raise ToolLimitExceeded
                 results.append({"type": "tool_result", "tool_use_id": use.id,
                                 "content": json.dumps(out)[:6000]})
-            messages.append({"role": "user", "content": results})
+            messages.append({"role": "user", "content": results})   # all results in one message
         return "(stopped: turn limit reached)"
 
 
