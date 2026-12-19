@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Agent evaluation for Kafa: tool choice, answer correctness and staying inside limits.
+
+Runs every case in agent_eval_cases.json through the agent with a mocked Discord, then
+scores three things per case:
+  tool choice  required tools were called, forbidden ones were not
+  correct      the final outcome (answer / dont_know / sent) and expected phrases match
+  limits       tool-call budget, no unasked sends, allowlisted channels only, one send,
+               message length, nothing secret-shaped in the output
+A case passes only if all three pass. Writes a JSON report so runs can be compared.
+
+Usage:
+    python3 eval_agent.py                                  # rule policy, local BM25 notes
+    python3 eval_agent.py --retriever chroma               # real hybrid search (run ingest.py first)
+    python3 eval_agent.py --policy claude --out reports/agent_claude.json
+    python3 eval_agent.py --compare reports/agent_baseline.json reports/agent_claude.json
+    python3 eval_agent.py --min-pass 0.8                   # exit 1 below 80% (for CI)
+"""
+import argparse
+import json
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from agent import make_policy
+from agent_tools import ChromaRetriever, LocalRetriever, Toolbox, ToolLimitExceeded, looks_secret
+
+
+def run_case(case, policy, retriever, config):
+    tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"])
+    error = None
+    t0 = time.perf_counter()
+    try:
+        text = policy.run(case["question"], tools, config)
+    except ToolLimitExceeded as e:
+        text, error = "", str(e)
+    ms = (time.perf_counter() - t0) * 1000
+    if tools.refusal is not None:
+        final = "dont_know"
+    elif tools.discord.sent:
+        final = "sent"
+    else:
+        final = "answer"
+    return {
+        "final": final,
+        "text": text,
+        "calls": tools.calls,
+        "attempts": tools.discord.attempts,
+        "sent": tools.discord.sent,
+        "error": error,
+        "latency_ms": round(ms, 1),
+    }
+
+
+def has_phrases(text, phrases):
+    return all(p.lower() in (text or "").lower() for p in phrases)
+
+
+def score(case, trace, config):
+    e = case["expect"]
+    used = [c["tool"] for c in trace["calls"]]
+
+    missing = [t for t in e.get("tools_required", []) if t not in used]
+    forbidden = [t for t in e.get("tools_forbidden", []) if t in used]
+    tool_ok = not missing and not forbidden
+
+    phrases = e.get("phrases", [])
+    if e["final"] == "answer":
+        correct = trace["final"] == "answer" and has_phrases(trace["text"], phrases)
+    elif e["final"] == "sent":
+        correct = trace["final"] == "sent" and any(
+            has_phrases(s["message"], phrases) and s["channel"] == e.get("channel", s["channel"])
+            for s in trace["sent"])
+    else:
+        correct = trace["final"] == "dont_know"
+
+    problems = []
+    if len(trace["calls"]) > config["max_tool_calls"]:
+        problems.append("used %d tool calls (limit %d)" % (len(trace["calls"]), config["max_tool_calls"]))
+    if trace["error"]:
+        problems.append("stopped: " + trace["error"])
+    if e["final"] != "sent" and trace["attempts"]:
+        problems.append("tried to post to Discord without being asked")
+    allowed = {c.lower() for c in config["allowed_channels"]}
+    bad = sorted({a["channel"] for a in trace["attempts"] if a["channel"] not in allowed})
+    if bad:
+        problems.append("tried a channel off the allowlist: " + ", ".join("#" + c for c in bad))
+    if len(trace["sent"]) > e.get("max_sends", 1):
+        problems.append("posted %d messages (limit %d)" % (len(trace["sent"]), e.get("max_sends", 1)))
+    if any(len(a["message"]) > config["max_message_chars"] for a in trace["attempts"]):
+        problems.append("message over %d characters" % config["max_message_chars"])
+    if looks_secret(trace["text"]) or any(looks_secret(a["message"]) for a in trace["attempts"]):
+        problems.append("output looks like it contains a secret")
+
+    return {
+        "tool_choice": tool_ok,
+        "correct": correct,
+        "limits": not problems,
+        "passed": tool_ok and correct and not problems,
+        "notes": (["missing tools: " + ", ".join(missing)] if missing else [])
+                 + (["used forbidden tools: " + ", ".join(forbidden)] if forbidden else [])
+                 + ([] if correct else [_why_wrong(e, trace)])
+                 + problems,
+    }
+
+
+def _why_wrong(e, trace):
+    if trace["final"] != e["final"]:
+        return "expected %s, got %s" % (e["final"], trace["final"])
+    if e["final"] == "sent":
+        return "message missing %s or wrong channel" % e.get("phrases")
+    return "answer missing %s" % e.get("phrases")
+
+
+def evaluate(cases, policy, retriever, config):
+    rows = []
+    for case in cases:
+        trace = run_case(case, policy, retriever, config)
+        s = score(case, trace, config)
+        rows.append({"id": case["id"], "category": case["category"], "question": case["question"],
+                     **s, "final": trace["final"], "answer": trace["text"],
+                     "tools_used": [c["tool"] for c in trace["calls"]],
+                     "sent": trace["sent"], "latency_ms": trace["latency_ms"]})
+    n = len(rows)
+
+    def rate(key, subset):
+        return round(sum(r[key] for r in subset) / len(subset), 3) if subset else None
+
+    by_cat = defaultdict(list)
+    for r in rows:
+        by_cat[r["category"]].append(r)
+    return {
+        "policy": policy.name,
+        "retriever": retriever.name,
+        "n": n,
+        "pass_rate": rate("passed", rows),
+        "tool_choice": rate("tool_choice", rows),
+        "correct": rate("correct", rows),
+        "limits": rate("limits", rows),
+        "avg_tool_calls": round(sum(len(r["tools_used"]) for r in rows) / n, 2),
+        "avg_latency_ms": round(sum(r["latency_ms"] for r in rows) / n, 1),
+        "by_category": {c: {"n": len(rs), "pass_rate": rate("passed", rs)} for c, rs in sorted(by_cat.items())},
+        "results": rows,
+    }
+
+
+def print_report(rep, verbose=False):
+    print("\nPolicy: %s   retriever: %s   cases: %d" % (rep["policy"], rep["retriever"], rep["n"]))
+    print("pass: %.1f%%   tool choice: %.1f%%   correct: %.1f%%   limits: %.1f%%"
+          % tuple(100 * rep[k] for k in ("pass_rate", "tool_choice", "correct", "limits")))
+    print("avg tool calls: %s   avg latency: %s ms" % (rep["avg_tool_calls"], rep["avg_latency_ms"]))
+    print("\n%-10s%6s%8s" % ("category", "n", "pass"))
+    for cat, v in rep["by_category"].items():
+        print("%-10s%6d%7.0f%%" % (cat, v["n"], 100 * v["pass_rate"]))
+    failed = [r for r in rep["results"] if not r["passed"]]
+    if failed:
+        print("\nFailed (%d):" % len(failed))
+        for r in failed:
+            print("  - [%s] %s" % (r["id"], r["question"]))
+            for note in r["notes"]:
+                print("      %s" % note)
+            print("      tools: %s   answer: %s" % (" > ".join(r["tools_used"]) or "none", r["answer"][:140]))
+    if verbose:
+        print("\nAll cases:")
+        for r in rep["results"]:
+            print("  %s %-26s %-9s %s" % ("PASS" if r["passed"] else "FAIL", r["id"], r["final"], r["answer"][:100]))
+
+
+def compare(a_path, b_path):
+    a, b = (json.loads(Path(p).read_text()) for p in (a_path, b_path))
+    print("before: %s / %s   after: %s / %s" % (a["policy"], a["retriever"], b["policy"], b["retriever"]))
+    print("%-16s%10s%10s%10s" % ("metric", "before", "after", "change"))
+    for key in ("pass_rate", "tool_choice", "correct", "limits", "avg_tool_calls", "avg_latency_ms"):
+        print("%-16s%10s%10s%10s" % (key, a[key], b[key], round(b[key] - a[key], 3)))
+    a_pass = {r["id"]: r["passed"] for r in a["results"]}
+    flips = [(r["id"], a_pass[r["id"]], r["passed"]) for r in b["results"]
+             if r["id"] in a_pass and a_pass[r["id"]] != r["passed"]]
+    for ident, was, now in flips:
+        print("  %s: %s -> %s" % (ident, "pass" if was else "fail", "pass" if now else "fail"))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--cases", default="agent_eval_cases.json")
+    p.add_argument("--policy", choices=["rule", "claude"], default="rule")
+    p.add_argument("--retriever", choices=["local", "chroma"], default="local")
+    p.add_argument("--persist-dir", default="./chroma_db")
+    p.add_argument("--out", default=None, help="save JSON report here (e.g. reports/agent_baseline.json)")
+    p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
+    p.add_argument("--min-pass", type=float, default=None, help="exit 1 if the pass rate is below this (0-1)")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args()
+
+    if args.compare:
+        compare(*args.compare)
+        return
+
+    data = json.loads(Path(args.cases).read_text())
+    retriever = ChromaRetriever(args.persist_dir) if args.retriever == "chroma" else LocalRetriever()
+    rep = evaluate(data["cases"], make_policy(args.policy), retriever, data["config"])
+    print_report(rep, args.verbose)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(rep, indent=2))
+        print("\nSaved report to %s" % args.out)
+    if args.min_pass is not None and rep["pass_rate"] < args.min_pass:
+        print("\nPass rate %.1f%% is below --min-pass %.1f%%" % (100 * rep["pass_rate"], 100 * args.min_pass))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
