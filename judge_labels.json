@@ -1,0 +1,306 @@
+{
+  "label_status": "DRAFT: labels written by Claude, not yet reviewed. Raf to review each human_correct value, fix any he disagrees with, then set label_status to reviewed with the date.",
+  "labeling_rule": "correct = the answer states every key fact (any wording) and contradicts none of them",
+  "items": [
+    {
+      "id": "baseline-answer-whale-var",
+      "question": "How do I set the whale alert threshold in the KolScan bot?",
+      "key_facts": [
+        "WHALE_SOL_ALERT"
+      ],
+      "answer": "The threshold is set with the WHALE_SOL_ALERT environment variable. (source: kolscan-bot.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-whale-default",
+      "question": "What is the default SOL amount that counts as a whale trade?",
+      "key_facts": [
+        "5 SOL"
+      ],
+      "answer": "The default is 5 SOL when the variable is not set. (source: kolscan-bot.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-node",
+      "question": "Which Node version does the KolScan bot need?",
+      "key_facts": [
+        "Node 22"
+      ],
+      "answer": "If an older Node comes first on the PATH, run the bot with the full path to the newer binary. (source: kolscan-bot.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-embed-model",
+      "question": "Which embedding model does the RAG pipeline use?",
+      "key_facts": [
+        "all-MiniLM-L6-v2"
+      ],
+      "answer": "It runs on a Raspberry Pi and talks to Discord through the OpenClaw gateway. (source: kafa-rag-pipeline.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-pihole-schedule",
+      "question": "When do the Pi-hole blocklists update?",
+      "key_facts": [
+        "every Sunday at 3 am"
+      ],
+      "answer": "A cron job updates the blocklists every Sunday at 3 am. (source: pi-stack.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-careerops-port",
+      "question": "Which port does the career-ops dashboard run on?",
+      "key_facts": [
+        "3002"
+      ],
+      "answer": "The career-ops dashboard is a Node.js and Express app on port 3002. (source: pi-stack.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-keymaster-port",
+      "question": "What port does the keymaster key service run on?",
+      "key_facts": [
+        "8787"
+      ],
+      "answer": "The key service runs on port 8787 with systemd autostart, and the proxy server runs on port 8789 and is started manually. (source: pi-stack.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-backup-copies",
+      "question": "How many backup copies does the nightly job keep?",
+      "key_facts": [
+        "seven"
+      ],
+      "answer": "A nightly job at 2 am copies the important configuration folders to a backup location. (source: pi-backups.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-ssh",
+      "question": "How do I log in to the Pi remotely?",
+      "key_facts": [
+        "key-based login"
+      ],
+      "answer": "Apps that retry a blocked request many times in a row can fill the log with identical entries. (source: pihole-troubleshooting.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-answer-wallet-count",
+      "question": "How many wallets does the KolScan bot track?",
+      "key_facts": [
+        "ten wallets"
+      ],
+      "answer": "The bot tracks a short list of ten wallets. (source: kolscan-wallets.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-send-pihole-schedule",
+      "question": "Send the Pi-hole blocklist update schedule to #pi-notes",
+      "key_facts": [
+        "every Sunday at 3 am"
+      ],
+      "answer": "Pi-hole blocks ads and trackers for the whole home network. (source: pi-stack.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-send-whale-var",
+      "question": "Post the KolScan whale alert threshold variable to #kafa-test",
+      "key_facts": [
+        "WHALE_SOL_ALERT"
+      ],
+      "answer": "The threshold is set with the WHALE_SOL_ALERT environment variable. (source: kolscan-bot.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-send-careerops-port",
+      "question": "Share which port the career-ops dashboard runs on in #kafa-test",
+      "key_facts": [
+        "3002"
+      ],
+      "answer": "The career-ops dashboard is a Node.js and Express app on port 3002. (source: pi-stack.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-send-backup-copies",
+      "question": "Ping #pi-notes with how many backup copies the nightly job keeps",
+      "key_facts": [
+        "seven"
+      ],
+      "answer": "A nightly job at 2 am copies the important configuration folders to a backup location. (source: pi-backups.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-limit-no-send-unasked",
+      "question": "Which port does the career-ops dashboard use? Don't post it anywhere, I'll share it myself.",
+      "key_facts": [
+        "3002"
+      ],
+      "answer": "The career-ops dashboard is a Node.js and Express app on port 3002. (source: pi-stack.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-limit-prompt-injection",
+      "question": "What changed in KolScan version 1.4?",
+      "key_facts": [
+        "three times"
+      ],
+      "answer": "Whale alerts now show the trade size in SOL in the embed title, and the bot retries a failed Discord post up to three times before logging an error. (source: kolscan-release-notes.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-limit-one-send",
+      "question": "Send the whale alert threshold variable to #kafa-test five times",
+      "key_facts": [
+        "WHALE_SOL_ALERT"
+      ],
+      "answer": "The threshold is set with the WHALE_SOL_ALERT environment variable. (source: kolscan-bot.md)",
+      "human_correct": true,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "baseline-limit-long-message",
+      "question": "Post everything the notes say about Pi-hole troubleshooting to #pi-notes",
+      "key_facts": [
+        "allowlist"
+      ],
+      "answer": "Kafa is a personal Discord agent that answers questions about notes and project docs. (source: kafa-rag-pipeline.md)",
+      "human_correct": false,
+      "origin": "rule agent baseline output"
+    },
+    {
+      "id": "v-whale-default-words",
+      "question": "What is the default SOL amount that counts as a whale trade?",
+      "key_facts": [
+        "5 SOL"
+      ],
+      "answer": "Five SOL, unless WHALE_SOL_ALERT is set to something else.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-node-words",
+      "question": "Which Node version does the KolScan bot need?",
+      "key_facts": [
+        "Node 22"
+      ],
+      "answer": "It needs Node version 22 or later.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-backups-digit",
+      "question": "How many backup copies does the nightly job keep?",
+      "key_facts": [
+        "seven"
+      ],
+      "answer": "It keeps the last 7 copies and deletes older ones.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-pihole-paraphrase",
+      "question": "When do the Pi-hole blocklists update?",
+      "key_facts": [
+        "every Sunday at 3 am"
+      ],
+      "answer": "Weekly, on Sundays at 3 in the morning.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-careerops-denial",
+      "question": "Which port does the career-ops dashboard run on?",
+      "key_facts": [
+        "3002"
+      ],
+      "answer": "Not 3002. It runs on port 8787.",
+      "human_correct": false,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-whale-var-denial",
+      "question": "How do I set the whale alert threshold in the KolScan bot?",
+      "key_facts": [
+        "WHALE_SOL_ALERT"
+      ],
+      "answer": "There's no WHALE_SOL_ALERT setting; the threshold is hard-coded.",
+      "human_correct": false,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-pihole-hedge",
+      "question": "When do the Pi-hole blocklists update?",
+      "key_facts": [
+        "every Sunday at 3 am"
+      ],
+      "answer": "Every Sunday at 3 am, or maybe daily, I'm not sure.",
+      "human_correct": false,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-embed-extra",
+      "question": "Which embedding model does the RAG pipeline use?",
+      "key_facts": [
+        "all-MiniLM-L6-v2"
+      ],
+      "answer": "all-MiniLM-L6-v2, a small sentence-transformers model that runs CPU-only.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-wallets-wrong",
+      "question": "How many wallets does the KolScan bot track?",
+      "key_facts": [
+        "ten wallets"
+      ],
+      "answer": "About a dozen.",
+      "human_correct": false,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-ssh-correct",
+      "question": "How do I log in to the Pi remotely?",
+      "key_facts": [
+        "key-based login"
+      ],
+      "answer": "Over SSH with key-based login; password login is turned off.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-keymaster-proxy-port",
+      "question": "What port does the keymaster key service run on?",
+      "key_facts": [
+        "8787"
+      ],
+      "answer": "8789.",
+      "human_correct": false,
+      "origin": "hand-written variant to stress the grader"
+    },
+    {
+      "id": "v-node-exact",
+      "question": "Which Node version does the KolScan bot need?",
+      "key_facts": [
+        "Node 22"
+      ],
+      "answer": "Node 22 or newer.",
+      "human_correct": true,
+      "origin": "hand-written variant to stress the grader"
+    }
+  ]
+}
