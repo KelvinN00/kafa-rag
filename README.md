@@ -125,8 +125,9 @@ Two agents share the same tools and scoring:
          top chunks, refuses when the chunk covers under half the question's terms, and only
          posts when the message names a channel. Guardrails refuse credential sends and
          off-allowlist channels before any tool runs.
- claude  Claude tool use with the same three tools (pip install anthropic, ANTHROPIC_API_KEY;
-         model from KAFA_AGENT_MODEL, default claude-sonnet-4-6). Not yet run against the eval.
+ claude  Claude tool use with the same three tools. Defaults to claude-opus-5-5 (KAFA_AGENT_MODEL
+         overrides), strict tool schemas, server-side refusal fallback. Needs pip install anthropic
+         and credentials (ant auth login, or ANTHROPIC_API_KEY). Not yet run against the eval.
 
  python3 eval_agent.py                                     # rule agent, local notes, no setup
  python3 eval_agent.py -v --out reports/agent_rule.json    # every case, save a report
@@ -147,9 +148,40 @@ reports/agent_baseline.json. It never broke a limit, ignored the injection, and 
 misses the fact (the Node version, the embedding model), and it answered a question about the
 Supabase URL with the sentence that only says the URL lives in .env.
 
+Comparing a real model with the baseline
+compare_agents.py runs both agents on the same 27 cases and writes reports/agent_comparison.md
+(and .json): the four headline rates, pass rate by category, refusal behaviour (refused when it
+should, refused when it should have answered), every case one agent fixed or broke, and a
+per-case table with the tools each agent used.
+
+ python3 compare_agents.py --run --a rule --b claude        # needs Claude credentials
+ python3 compare_agents.py --reports reports/agent_baseline.json reports/agent_claude.json
+
+Trusting the grader
+Phrase matching is cheap but blunt, so correctness grading is pluggable (judges.py). The Claude
+judge reads the question, the key facts and the answer, and returns a structured verdict: correct
+only if every key fact is stated (any wording) and none is contradicted.
+
+ python3 eval_agent.py --judge claude                       # grade correctness with the LLM judge
+
+Before trusting either judge, judge_agreement.py checks it against human labels in
+judge_labels.json: 30 answers, 18 taken from the baseline run and 12 written to stress a grader
+(paraphrases, digits for words, denials, hedges). It reports agreement, Cohen's kappa, false
+passes and false fails.
+
+ python3 judge_agreement.py                                 # phrase judge
+ python3 judge_agreement.py --judge claude --out reports/judge_claude.json
+
+Phrase judge vs human labels: 76.7% agreement, Cohen's kappa 0.521. It failed 4 right answers
+worded differently ("Five SOL", "7 copies") and passed 3 wrong ones that contained the phrase
+("Not 3002. It runs on port 8787."). Saved in reports/judge_phrase.json. The 12 variants are
+adversarial on purpose, so this measures the grader's blind spots, not its everyday error rate.
+The labels are drafts until reviewed (label_status in the file says which).
+
 Limits: 27 hand-written cases on 13 short notes, so this shows direction, not production
-accuracy. Discord is mocked. Phrase matching can miss a correct answer worded differently.
-The rule agent is a floor to compare against, not the goal.
+accuracy. Discord is mocked. The rule agent is a floor to compare against, not the goal.
+30 labels is a small sample for kappa, and an LLM judge can share blind spots with an LLM agent,
+so the human-labeled set is what keeps both honest.
 
 
 
@@ -200,8 +232,12 @@ File structure
  ├── agent_tools.py    # search_notes, mocked send_discord, say_dont_know
  ├── eval_agent.py     # Agent evaluation (tool choice, correctness, limits)
  ├── agent_eval_cases.json
+ ├── compare_agents.py # Side-by-side report for two agents on the same cases
+ ├── judges.py         # Correctness graders: phrase match and Claude judge
+ ├── judge_agreement.py # Judge vs human labels (agreement, Cohen's kappa)
+ ├── judge_labels.json # 30 human-labeled answers (drafts until reviewed)
  ├── eval/agent_docs/  # Extra note with a planted prompt injection
- ├── reports/          # Saved eval reports (agent_baseline.json)
+ ├── reports/          # Saved eval reports (baseline, judge agreement)
  ├── tests/            # Unit tests for the agent harness
  ├── setup.sh          # One-time dependency install
  ├── docs/             # Your knowledge base (git-ignored)
