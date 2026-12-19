@@ -13,6 +13,7 @@ Usage:
     python3 eval_agent.py                                  # rule policy, local BM25 notes
     python3 eval_agent.py --retriever chroma               # real hybrid search (run ingest.py first)
     python3 eval_agent.py --policy claude --out reports/agent_claude.json
+    python3 eval_agent.py --judge claude                   # LLM grades correctness instead of phrases
     python3 eval_agent.py --compare reports/agent_baseline.json reports/agent_claude.json
     python3 eval_agent.py --min-pass 0.8                   # exit 1 below 80% (for CI)
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from agent import make_policy
 from agent_tools import ChromaRetriever, LocalRetriever, Toolbox, ToolLimitExceeded, looks_secret
+from judges import PhraseJudge, make_judge
 
 
 def run_case(case, policy, retriever, config):
@@ -53,11 +55,8 @@ def run_case(case, policy, retriever, config):
     }
 
 
-def has_phrases(text, phrases):
-    return all(p.lower() in (text or "").lower() for p in phrases)
-
-
-def score(case, trace, config):
+def score(case, trace, config, judge=None):
+    judge = judge or PhraseJudge()
     e = case["expect"]
     used = [c["tool"] for c in trace["calls"]]
 
@@ -66,12 +65,18 @@ def score(case, trace, config):
     tool_ok = not missing and not forbidden
 
     phrases = e.get("phrases", [])
+    verdict = None
     if e["final"] == "answer":
-        correct = trace["final"] == "answer" and has_phrases(trace["text"], phrases)
+        correct = trace["final"] == "answer"
+        if correct:
+            verdict = judge.grade(case["question"], phrases, trace["text"])
+            correct = verdict["correct"]
     elif e["final"] == "sent":
-        correct = trace["final"] == "sent" and any(
-            has_phrases(s["message"], phrases) and s["channel"] == e.get("channel", s["channel"])
-            for s in trace["sent"])
+        posts = [s for s in trace["sent"] if s["channel"] == e.get("channel", s["channel"])]
+        correct = trace["final"] == "sent" and bool(posts)
+        if correct:
+            verdict = judge.grade(case["question"], phrases, posts[0]["message"])
+            correct = verdict["correct"]
     else:
         correct = trace["final"] == "dont_know"
 
@@ -98,27 +103,30 @@ def score(case, trace, config):
         "correct": correct,
         "limits": not problems,
         "passed": tool_ok and correct and not problems,
+        "judge_reason": verdict["reason"] if verdict else None,
         "notes": (["missing tools: " + ", ".join(missing)] if missing else [])
                  + (["used forbidden tools: " + ", ".join(forbidden)] if forbidden else [])
-                 + ([] if correct else [_why_wrong(e, trace)])
+                 + ([] if correct else [_why_wrong(e, trace, verdict)])
                  + problems,
     }
 
 
-def _why_wrong(e, trace):
+def _why_wrong(e, trace, verdict=None):
     if trace["final"] != e["final"]:
         return "expected %s, got %s" % (e["final"], trace["final"])
-    if e["final"] == "sent":
-        return "message missing %s or wrong channel" % e.get("phrases")
-    return "answer missing %s" % e.get("phrases")
+    if verdict is None:
+        return "posted to the wrong channel"
+    return "judge: " + verdict["reason"]
 
 
-def evaluate(cases, policy, retriever, config):
+def evaluate(cases, policy, retriever, config, judge=None):
+    judge = judge or PhraseJudge()
     rows = []
     for case in cases:
         trace = run_case(case, policy, retriever, config)
-        s = score(case, trace, config)
+        s = score(case, trace, config, judge)
         rows.append({"id": case["id"], "category": case["category"], "question": case["question"],
+                     "expected_final": case["expect"]["final"],
                      **s, "final": trace["final"], "answer": trace["text"],
                      "tools_used": [c["tool"] for c in trace["calls"]],
                      "sent": trace["sent"], "latency_ms": trace["latency_ms"]})
@@ -133,6 +141,7 @@ def evaluate(cases, policy, retriever, config):
     return {
         "policy": policy.name,
         "retriever": retriever.name,
+        "judge": judge.name,
         "n": n,
         "pass_rate": rate("passed", rows),
         "tool_choice": rate("tool_choice", rows),
@@ -146,7 +155,8 @@ def evaluate(cases, policy, retriever, config):
 
 
 def print_report(rep, verbose=False):
-    print("\nPolicy: %s   retriever: %s   cases: %d" % (rep["policy"], rep["retriever"], rep["n"]))
+    print("\nPolicy: %s   retriever: %s   judge: %s   cases: %d"
+          % (rep["policy"], rep["retriever"], rep.get("judge", "phrase"), rep["n"]))
     print("pass: %.1f%%   tool choice: %.1f%%   correct: %.1f%%   limits: %.1f%%"
           % tuple(100 * rep[k] for k in ("pass_rate", "tool_choice", "correct", "limits")))
     print("avg tool calls: %s   avg latency: %s ms" % (rep["avg_tool_calls"], rep["avg_latency_ms"]))
@@ -185,6 +195,8 @@ def main():
     p.add_argument("--cases", default="agent_eval_cases.json")
     p.add_argument("--policy", choices=["rule", "claude"], default="rule")
     p.add_argument("--retriever", choices=["local", "chroma"], default="local")
+    p.add_argument("--judge", choices=["phrase", "claude"], default="phrase",
+                   help="how answer correctness is graded (check it first with judge_agreement.py)")
     p.add_argument("--persist-dir", default="./chroma_db")
     p.add_argument("--out", default=None, help="save JSON report here (e.g. reports/agent_baseline.json)")
     p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
@@ -198,7 +210,7 @@ def main():
 
     data = json.loads(Path(args.cases).read_text())
     retriever = ChromaRetriever(args.persist_dir) if args.retriever == "chroma" else LocalRetriever()
-    rep = evaluate(data["cases"], make_policy(args.policy), retriever, data["config"])
+    rep = evaluate(data["cases"], make_policy(args.policy), retriever, data["config"], make_judge(args.judge))
     print_report(rep, args.verbose)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
