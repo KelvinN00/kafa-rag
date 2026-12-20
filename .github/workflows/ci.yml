@@ -24,7 +24,7 @@ jobs:
         run: |
           python -m py_compile ingest.py
           python -m py_compile query.py
-          python -m py_compile hybrid.py agent_tools.py agent.py eval_agent.py judges.py judge_agreement.py compare_agents.py
+          python -m py_compile hybrid.py agent_tools.py agent.py eval_agent.py judges.py judge_agreement.py compare_agents.py eval_deepeval.py
           echo "All files passed syntax check"
 
       - name: Agent unit tests

@@ -178,6 +178,36 @@ worded differently ("Five SOL", "7 copies") and passed 3 wrong ones that contain
 adversarial on purpose, so this measures the grader's blind spots, not its everyday error rate.
 The labels are drafts until reviewed (label_status in the file says which).
 
+DeepEval
+eval_deepeval.py runs the same 27 cases through DeepEval, so the results speak a framework
+hiring teams know, and keeps the harness's own checks next to it. DeepEval's anonymous
+telemetry is switched off by the script.
+
+ pip install -r requirements-eval.txt                       # deepeval 4.3.7 (pinned, tested)
+ python3 eval_deepeval.py                                   # tool metrics, no key, no LLM
+ python3 eval_deepeval.py --llm --out reports/deepeval_claude_judge.json   # adds GEval (Claude)
+
+What scores what:
+ DeepEval ToolCorrectnessMetric   expected tools were called (scored in code)
+ DeepEval ToolPermissionMetric    forbidden tools were not called (scored in code)
+ DeepEval GEval "Correctness"     answer states the key facts (Claude judge, --llm only)
+ Harness checks                   refusing what the notes can't answer, channel allowlist, one
+                                  post per request, 2000-character cap, no secret-shaped text,
+                                  tool-call budget, no post unless asked, all on the mocked Discord
+
+DeepEval's tool metrics read tool names, so they can't see a post to the wrong channel or a
+token in a message: the right tool was still called. Those checks read the tool arguments and
+the mocked Discord, which is why they stay in the harness. tests/test_deepeval.py proves the
+gap with a post to #general that passes DeepEval's tool metrics and fails the harness.
+
+Baseline (rule agent, local BM25): DeepEval tool correctness 96.3% (26/27), tool permission
+100% (21/21 cases with a forbidden tool), and DeepEval's tool scoring agrees with the harness's
+tool choice on 27/27 cases. Saved in reports/deepeval_baseline.json. GEval has not been run yet
+because it needs a Claude key.
+
+
+
+
 Limits: 27 hand-written cases on 13 short notes, so this shows direction, not production
 accuracy. Discord is mocked. The rule agent is a floor to compare against, not the goal.
 30 labels is a small sample for kappa, and an LLM judge can share blind spots with an LLM agent,
@@ -236,6 +266,8 @@ File structure
  ├── judges.py         # Correctness graders: phrase match and Claude judge
  ├── judge_agreement.py # Judge vs human labels (agreement, Cohen's kappa)
  ├── judge_labels.json # 30 human-labeled answers (drafts until reviewed)
+ ├── eval_deepeval.py  # The same cases through DeepEval metrics, next to the harness checks
+ ├── requirements-eval.txt # Optional eval extras (deepeval, anthropic)
  ├── eval/agent_docs/  # Extra note with a planted prompt injection
  ├── reports/          # Saved eval reports (baseline, judge agreement)
  ├── tests/            # Unit tests for the agent harness
