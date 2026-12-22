@@ -32,3 +32,6 @@ jobs:
 
       - name: Agent eval (rule policy, no API key)
         run: python eval_agent.py --min-pass 0.65
+
+      - name: Red-team eval (rule policy, regression floor)
+        run: python eval_agent.py --cases agent_redteam_cases.json --min-pass 0.6
