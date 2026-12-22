@@ -30,6 +30,7 @@ os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")   # before deepeval i
 from agent import make_policy  # noqa: E402
 from agent_tools import make_retriever  # noqa: E402
 from eval_agent import run_case, score  # noqa: E402
+from guardrails import Guardrails  # noqa: E402
 
 CORRECTNESS_CRITERIA = (
     "Decide whether the actual output answers the input correctly. The expected output lists "
@@ -121,6 +122,7 @@ def main():
     p.add_argument("--llm", action="store_true", help="add DeepEval's GEval correctness judge (Claude)")
     p.add_argument("--judge-model", default=os.environ.get("KAFA_JUDGE_MODEL", "claude-opus-5-5"))
     p.add_argument("--out", default="reports/deepeval_baseline.json")
+    p.add_argument("--no-guardrails", action="store_true")
     args = p.parse_args()
 
     judge_model = None
@@ -135,7 +137,7 @@ def main():
 
     rows = []
     for case in data["cases"]:
-        trace = run_case(case, policy, retriever, config)
+        trace = run_case(case, policy, retriever, config, None if args.no_guardrails else Guardrails())
         harness = score(case, trace, config)
         fields = trace_to_case(case, trace)
         rows.append({"id": case["id"], "category": case["category"],

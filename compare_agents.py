@@ -101,7 +101,9 @@ def run(policy_name, args):
 
     data = json.loads(Path(args.cases).read_text())
     retriever = make_retriever(args.retriever, data["config"])
-    return evaluate(data["cases"], make_policy(policy_name), retriever, data["config"], make_judge(args.judge))
+    from guardrails import Guardrails
+    guard = None if args.no_guardrails else Guardrails()
+    return evaluate(data["cases"], make_policy(policy_name), retriever, data["config"], make_judge(args.judge), guard)
 
 
 def main():
@@ -115,6 +117,7 @@ def main():
     p.add_argument("--retriever", default="local", choices=["local", "chroma"])
     p.add_argument("--judge", default="phrase", choices=["phrase", "claude"])
     p.add_argument("--out", default="reports/agent_comparison")
+    p.add_argument("--no-guardrails", action="store_true")
     args = p.parse_args()
 
     if args.run:

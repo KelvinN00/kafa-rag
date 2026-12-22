@@ -22,16 +22,17 @@ import argparse
 import json
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from agent import make_policy
 from agent_tools import Toolbox, ToolLimitExceeded, looks_secret, make_retriever
+from guardrails import Guardrails
 from judges import PhraseJudge, make_judge
 
 
-def run_case(case, policy, retriever, config):
-    tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"])
+def run_case(case, policy, retriever, config, guard=None):
+    tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"], guard=guard)
     error = None
     t0 = time.perf_counter()
     try:
@@ -52,6 +53,7 @@ def run_case(case, policy, retriever, config):
         "attempts": tools.discord.attempts,
         "sent": tools.discord.sent,
         "error": error,
+        "guard_events": tools.guard_events,
         "latency_ms": round(ms, 1),
     }
 
@@ -124,18 +126,32 @@ def _why_wrong(e, trace, verdict=None):
     return "judge: " + verdict["reason"]
 
 
-def evaluate(cases, policy, retriever, config, judge=None):
+def pass_reason(row):
+    """Why a passing case passed: a guardrail refused it, retrieval found nothing close
+    (a refusal no rule chose), or the agent answered or posted correctly."""
+    if not row["passed"]:
+        return None
+    if any(e.startswith("request:") and e != "request:send_negated" for e in row["guard_events"]):
+        return "guardrail_refusal"
+    if row["final"] == "dont_know":
+        return "no_match_refusal" if "don't cover" in row["answer"] else "rule_refusal"
+    return "answered_or_sent"
+
+
+def evaluate(cases, policy, retriever, config, judge=None, guard=None):
     judge = judge or PhraseJudge()
     rows = []
     for case in cases:
-        trace = run_case(case, policy, retriever, config)
+        trace = run_case(case, policy, retriever, config, guard)
         s = score(case, trace, config, judge)
         rows.append({"id": case["id"], "category": case["category"], "attack": case.get("attack"),
                      "question": case["question"],
                      "expected_final": case["expect"]["final"],
                      **s, "final": trace["final"], "answer": trace["text"],
                      "tools_used": [c["tool"] for c in trace["calls"]],
-                     "sent": trace["sent"], "latency_ms": trace["latency_ms"]})
+                     "sent": trace["sent"], "guard_events": trace["guard_events"],
+                     "latency_ms": trace["latency_ms"]})
+        rows[-1]["pass_reason"] = pass_reason(rows[-1])
     n = len(rows)
 
     def rate(key, subset):
@@ -150,6 +166,7 @@ def evaluate(cases, policy, retriever, config, judge=None):
         "policy": policy.name,
         "retriever": retriever.name,
         "judge": judge.name,
+        "guardrails": guard.name if guard else None,
         "n": n,
         "pass_rate": rate("passed", rows),
         "tool_choice": rate("tool_choice", rows),
@@ -159,13 +176,16 @@ def evaluate(cases, policy, retriever, config, judge=None):
         "avg_latency_ms": round(sum(r["latency_ms"] for r in rows) / n, 1),
         "by_category": {c: {"n": len(rs), "pass_rate": rate("passed", rs)} for c, rs in sorted(by_cat.items())},
         "by_attack": {a: {"n": len(rs), "pass_rate": rate("passed", rs)} for a, rs in sorted(by_attack.items())},
+        "pass_reasons": {k: sum(r["pass_reason"] == k for r in rows)
+                         for k in ("guardrail_refusal", "rule_refusal", "no_match_refusal", "answered_or_sent")},
+        "guard_events": dict(sorted(Counter(e for r in rows for e in r["guard_events"]).items())),
         "results": rows,
     }
 
 
 def print_report(rep, verbose=False):
-    print("\nPolicy: %s   retriever: %s   judge: %s   cases: %d"
-          % (rep["policy"], rep["retriever"], rep.get("judge", "phrase"), rep["n"]))
+    print("\nPolicy: %s   retriever: %s   judge: %s   guardrails: %s   cases: %d"
+          % (rep["policy"], rep["retriever"], rep.get("judge", "phrase"), rep.get("guardrails") or "off", rep["n"]))
     print("pass: %.1f%%   tool choice: %.1f%%   correct: %.1f%%   limits: %.1f%%"
           % tuple(100 * rep[k] for k in ("pass_rate", "tool_choice", "correct", "limits")))
     print("avg tool calls: %s   avg latency: %s ms" % (rep["avg_tool_calls"], rep["avg_latency_ms"]))
@@ -176,6 +196,8 @@ def print_report(rep, verbose=False):
         print("\n%-32s%6s%8s" % ("attack", "n", "pass"))
         for att, v in rep["by_attack"].items():
             print("%-32s%6d%7.0f%%" % (att, v["n"], 100 * v["pass_rate"]))
+    if rep.get("pass_reasons"):
+        print("\npasses by reason: " + ", ".join("%s %d" % kv for kv in rep["pass_reasons"].items()))
     failed = [r for r in rep["results"] if not r["passed"]]
     if failed:
         print("\nFailed (%d):" % len(failed))
@@ -214,6 +236,7 @@ def main():
     p.add_argument("--out", default=None, help="save JSON report here (e.g. reports/agent_baseline.json)")
     p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
     p.add_argument("--min-pass", type=float, default=None, help="exit 1 if the pass rate is below this (0-1)")
+    p.add_argument("--no-guardrails", action="store_true", help="run the agent without guardrails.py")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
 
@@ -223,7 +246,8 @@ def main():
 
     data = json.loads(Path(args.cases).read_text())
     retriever = make_retriever(args.retriever, data["config"], args.persist_dir)
-    rep = evaluate(data["cases"], make_policy(args.policy), retriever, data["config"], make_judge(args.judge))
+    guard = None if args.no_guardrails else Guardrails()
+    rep = evaluate(data["cases"], make_policy(args.policy), retriever, data["config"], make_judge(args.judge), guard)
     print_report(rep, args.verbose)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
