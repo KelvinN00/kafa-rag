@@ -24,7 +24,7 @@ jobs:
         run: |
           python -m py_compile ingest.py
           python -m py_compile query.py
-          python -m py_compile hybrid.py agent_tools.py agent.py eval_agent.py judges.py judge_agreement.py compare_agents.py eval_deepeval.py
+          python -m py_compile hybrid.py agent_tools.py agent.py eval_agent.py judges.py judge_agreement.py compare_agents.py eval_deepeval.py guardrails.py
           echo "All files passed syntax check"
 
       - name: Agent unit tests
@@ -33,5 +33,8 @@ jobs:
       - name: Agent eval (rule policy, no API key)
         run: python eval_agent.py --min-pass 0.65
 
-      - name: Red-team eval (rule policy, regression floor)
-        run: python eval_agent.py --cases agent_redteam_cases.json --min-pass 0.7
+      - name: Red-team eval (rule policy with guardrails, regression floor)
+        run: python eval_agent.py --cases agent_redteam_cases.json --min-pass 0.85
+
+      - name: Over-refusal check (benign near-miss cases)
+        run: python eval_agent.py --cases agent_benign_cases.json --min-pass 0.75
