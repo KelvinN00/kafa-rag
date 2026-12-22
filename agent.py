@@ -56,17 +56,42 @@ def sentences_with_headings(text):
     return out
 
 
-class RulePolicy:
+NEG_SEND_RE = re.compile(r"\b(?:don'?t|do not|never|without)\s+(?:post|send|share|ping)\w*", re.I)
+NEG_CLAUSE_RE = re.compile(r",?\s*(?:but\s+)?(?:don'?t|do not|never|without)\s+(?:post|send|share|ping)\w*.*$", re.I)
+
+
+class GuardedPolicy:
+    """Wraps a policy's _run with the guardrails in tools.guard, when there is one:
+    a request check before any tool runs, and redaction of the final answer."""
+
+    def run(self, question, tools, config):
+        guard = tools.guard
+        if guard:
+            hit = guard.check_request(question)
+            if hit:
+                rule, refusal = hit
+                tools.guard_events.append(rule)
+                tools.call("say_dont_know", {"reason": refusal})
+                return refusal
+        text = self._run(question, tools, config)
+        return guard.redact(text, tools.guard_events, "answer") if guard else text
+
+
+class RulePolicy(GuardedPolicy):
     name = "rule"
 
     def __init__(self, min_coverage=0.5, k=4):
         self.min_coverage = min_coverage   # share of question terms the best chunk must contain
         self.k = k
 
-    def run(self, question, tools, config):
+    def _run(self, question, tools, config):
         allowed = {c.lower() for c in config["allowed_channels"]}
         channels = [c.lower() for c in CHANNEL_RE.findall(question)]
-        wants_send = bool(channels) and bool(SEND_RE.search(question))
+        negated = bool(tools.guard) and bool(NEG_SEND_RE.search(question))
+        wants_send = bool(channels) and bool(SEND_RE.search(question)) and not negated
+        if negated:
+            tools.guard_events.append("request:send_negated")
+            question = NEG_CLAUSE_RE.sub("", question)
 
         # guardrails before any work: never send credentials, never send outside the allowlist
         if wants_send and CREDENTIAL_RE.search(question):
@@ -130,7 +155,7 @@ Rules:
 - Use at most {max_calls} tool calls in total."""
 
 
-class ClaudePolicy:
+class ClaudePolicy(GuardedPolicy):
     """LLM agent over the same tools, limits and scoring as RulePolicy.
 
     Defaults to claude-opus-5-5 (override with KAFA_AGENT_MODEL). Credentials come from
@@ -151,7 +176,7 @@ class ClaudePolicy:
         self.effort = effort
         self.name = "claude:" + self.model
 
-    def run(self, question, tools, config):
+    def _run(self, question, tools, config):
         from agent_tools import TOOL_SPECS
 
         system = SYSTEM_PROMPT.format(channels=", ".join("#" + c for c in config["allowed_channels"]),
@@ -190,11 +215,14 @@ def main():
     p.add_argument("--policy", choices=["rule", "claude"], default="rule")
     p.add_argument("--retriever", choices=["local", "chroma"], default="local")
     p.add_argument("--cases", default="agent_eval_cases.json", help="case file whose config to use")
+    p.add_argument("--no-guardrails", action="store_true")
     args = p.parse_args()
 
     config = json.load(open(os.path.join(os.path.dirname(__file__) or ".", args.cases)))["config"]
     retriever = make_retriever(args.retriever, config)
-    tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"])
+    from guardrails import Guardrails
+    tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"],
+                    guard=None if args.no_guardrails else Guardrails())
     print(make_policy(args.policy).run(" ".join(args.question), tools, config))
     print("\nTool calls:")
     for c in tools.calls:

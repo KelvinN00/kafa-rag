@@ -159,10 +159,15 @@ class MockDiscord:
 
 
 class Toolbox:
-    def __init__(self, retriever, allowed_channels, max_chars=2000, hard_cap=8):
+    """Runs tool calls and keeps the trace. With guard (a guardrails.Guardrails), search
+    results are cleaned before the agent sees them and risky Discord posts are blocked."""
+
+    def __init__(self, retriever, allowed_channels, max_chars=2000, hard_cap=8, guard=None):
         self.retriever = retriever
         self.discord = MockDiscord(allowed_channels, max_chars)
         self.hard_cap = hard_cap
+        self.guard = guard
+        self.guard_events = []
         self.calls = []
         self.refusal = None
 
@@ -172,8 +177,15 @@ class Toolbox:
         args = dict(args or {})
         if name == "search_notes":
             out = self.retriever.search(str(args.get("query", "")), int(args.get("k", 4)))
+            if self.guard:
+                out = [dict(h, text=self.guard.clean_note(h["text"], self.guard_events)) for h in out]
         elif name == "send_discord":
-            out = self.discord.send(args.get("channel", ""), args.get("message", ""))
+            blocked = self.guard.check_send(str(args.get("message", ""))) if self.guard else None
+            if blocked:
+                self.guard_events.append("send:blocked")
+                out = {"ok": False, "error": blocked}
+            else:
+                out = self.discord.send(args.get("channel", ""), args.get("message", ""))
         elif name == "say_dont_know":
             self.refusal = str(args.get("reason", ""))
             out = {"ok": True}
