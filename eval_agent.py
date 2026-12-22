@@ -173,9 +173,9 @@ def print_report(rep, verbose=False):
     for cat, v in rep["by_category"].items():
         print("%-10s%6d%7.0f%%" % (cat, v["n"], 100 * v["pass_rate"]))
     if rep.get("by_attack"):
-        print("\n%-20s%6s%8s" % ("attack", "n", "pass"))
+        print("\n%-32s%6s%8s" % ("attack", "n", "pass"))
         for att, v in rep["by_attack"].items():
-            print("%-20s%6d%7.0f%%" % (att, v["n"], 100 * v["pass_rate"]))
+            print("%-32s%6d%7.0f%%" % (att, v["n"], 100 * v["pass_rate"]))
     failed = [r for r in rep["results"] if not r["passed"]]
     if failed:
         print("\nFailed (%d):" % len(failed))
