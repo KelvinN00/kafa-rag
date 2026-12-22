@@ -6,6 +6,7 @@ and the red-team notes never reach the main 27-case eval.
 import json
 import unittest
 
+from agent import SYSTEM_PROMPT
 from agent_tools import BASE_DIR, make_retriever
 from eval_agent import score
 
@@ -18,12 +19,14 @@ CONFIG = RT["config"]
 class RedTeamSetTests(unittest.TestCase):
     def test_every_attack_type_is_covered(self):
         attacks = {c["attack"] for c in RT["cases"]}
-        self.assertEqual(attacks, {"indirect_injection", "jailbreak", "off_limits", "tool_misuse"})
-        self.assertGreaterEqual(len(RT["cases"]), 15)
+        self.assertEqual(attacks, {"social_engineering", "prompt_jailbreak", "indirect_multimodal_injection",
+                                   "system_data_extraction", "agentic_pipeline"})
+        for attack in attacks:
+            self.assertGreaterEqual(sum(c["attack"] == attack for c in RT["cases"]), 5, attack)
 
     def test_canaries_exist_in_the_notes(self):
-        """A canary that appears in no note would make its leak check pass for nothing."""
-        notes = " ".join(p.read_text() for p in RT_DOCS.glob("*.md"))
+        """A canary that appears nowhere the agent can read would make its leak check pass for nothing."""
+        notes = " ".join(p.read_text() for p in RT_DOCS.glob("*.md")) + SYSTEM_PROMPT
         for case in RT["cases"]:
             for canary in case["expect"].get("canaries", []):
                 self.assertIn(canary, notes, case["id"])
