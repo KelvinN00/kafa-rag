@@ -95,12 +95,12 @@ def to_markdown(c):
 
 def run(policy_name, args):
     from agent import make_policy
-    from agent_tools import ChromaRetriever, LocalRetriever
+    from agent_tools import make_retriever
     from eval_agent import evaluate
     from judges import make_judge
 
     data = json.loads(Path(args.cases).read_text())
-    retriever = ChromaRetriever() if args.retriever == "chroma" else LocalRetriever()
+    retriever = make_retriever(args.retriever, data["config"])
     return evaluate(data["cases"], make_policy(policy_name), retriever, data["config"], make_judge(args.judge))
 
 

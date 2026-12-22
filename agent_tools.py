@@ -99,6 +99,15 @@ class LocalRetriever:
                 for i in self.bm25.top(query, k)]
 
 
+def make_retriever(kind, config=None, persist_dir="./chroma_db"):
+    """local: BM25 over the folders the case file lists (config["doc_dirs"]), else the sample notes.
+    chroma: the real hybrid search over the store ingest.py builds."""
+    if kind == "chroma":
+        return ChromaRetriever(persist_dir)
+    dirs = (config or {}).get("doc_dirs")
+    return LocalRetriever([BASE_DIR / d for d in dirs]) if dirs else LocalRetriever()
+
+
 class ChromaRetriever:
     """The real pipeline: BM25 + vector merged by RRF over the store ingest.py builds."""
     name = "chroma-hybrid"

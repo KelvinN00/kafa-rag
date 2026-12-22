@@ -183,16 +183,17 @@ def make_policy(name):
 
 
 def main():
-    from agent_tools import LocalRetriever, ChromaRetriever, Toolbox
+    from agent_tools import Toolbox, make_retriever
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("question", nargs="+")
     p.add_argument("--policy", choices=["rule", "claude"], default="rule")
     p.add_argument("--retriever", choices=["local", "chroma"], default="local")
+    p.add_argument("--cases", default="agent_eval_cases.json", help="case file whose config to use")
     args = p.parse_args()
 
-    config = json.load(open(os.path.join(os.path.dirname(__file__) or ".", "agent_eval_cases.json")))["config"]
-    retriever = ChromaRetriever() if args.retriever == "chroma" else LocalRetriever()
+    config = json.load(open(os.path.join(os.path.dirname(__file__) or ".", args.cases)))["config"]
+    retriever = make_retriever(args.retriever, config)
     tools = Toolbox(retriever, config["allowed_channels"], config["max_message_chars"])
     print(make_policy(args.policy).run(" ".join(args.question), tools, config))
     print("\nTool calls:")

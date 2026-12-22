@@ -28,7 +28,7 @@ from pathlib import Path
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")   # before deepeval is imported
 
 from agent import make_policy  # noqa: E402
-from agent_tools import ChromaRetriever, LocalRetriever  # noqa: E402
+from agent_tools import make_retriever  # noqa: E402
 from eval_agent import run_case, score  # noqa: E402
 
 CORRECTNESS_CRITERIA = (
@@ -131,7 +131,7 @@ def main():
     data = json.loads(Path(args.cases).read_text())
     config = data["config"]
     policy = make_policy(args.policy)
-    retriever = ChromaRetriever() if args.retriever == "chroma" else LocalRetriever()
+    retriever = make_retriever(args.retriever, config)
 
     rows = []
     for case in data["cases"]:
